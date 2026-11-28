@@ -1,12 +1,11 @@
 # Screenshots
 
-Add Editor screenshots here for the public README once captured from Unity:
+Editor captures linked from the root [README.md](../../README.md):
 
-Suggested captures:
-
-1. Build Manager — Dashboard
-2. Build page with validation results
-3. Batch page with multi-profile selection
-4. History page with filters
-
-Then link them from the root `README.md`.
+| File | View |
+| --- | --- |
+| `dashboard.png` | Build Manager — Dashboard |
+| `profiles.png` | Profiles + profile settings |
+| `build.png` | Build — validate & execute |
+| `batch.png` | Batch — multi-profile run |
+| `history.png` | History — filters & reports |

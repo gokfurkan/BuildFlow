@@ -129,13 +129,24 @@ BuildExecutionService / BatchBuildService
 
 ---
 
+## Screenshots
+
+| View | Preview |
+| --- | --- |
+| Dashboard | ![Dashboard](Documentation~/Screenshots/dashboard.png) |
+| Profiles | ![Profiles](Documentation~/Screenshots/profiles.png) |
+| Build | ![Build](Documentation~/Screenshots/build.png) |
+| Batch | ![Batch](Documentation~/Screenshots/batch.png) |
+| History | ![History](Documentation~/Screenshots/history.png) |
+
+---
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Screenshots: add captures under `Documentation~/Screenshots/` when available.
-
 ---
+
 
 ## Known limitations
 

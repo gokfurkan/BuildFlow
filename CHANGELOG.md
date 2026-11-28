@@ -12,7 +12,7 @@ All notable changes to BuildFlow are documented in this file.
 - GitHub Actions Job Summary writer (`GITHUB_STEP_SUMMARY`)
 - GameCI sample workflow (`.github/workflows/buildflow-gameci-sample.yml`)
 - `CONTRIBUTING.md`, `SECURITY.md`, issue templates
-- Screenshot placeholder docs
+- README screenshots (Dashboard, Profiles, Build, Batch, History)
 
 ### Changed
 
