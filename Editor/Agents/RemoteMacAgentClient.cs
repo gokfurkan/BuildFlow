@@ -4,6 +4,8 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Threading;
 using FurkanGok.BuildFlow.Build;
+using UnityEditor;
+using UnityEditor.Build;
 using UnityEngine;
 
 namespace FurkanGok.BuildFlow.Agents
