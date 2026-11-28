@@ -1,17 +1,19 @@
 using System;
 using System.Globalization;
 using System.IO;
-using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using FurkanGok.BuildFlow.Build;
 using UnityEngine;
+using UnityEngine.Networking;
 
 namespace FurkanGok.BuildFlow.Delivery
 {
     /// <summary>
     /// Uploads a single artifact file to S3 (or S3-compatible storage) using SigV4 PUT.
     /// Prefer <c>BUILDFLOW_S3_SECRET_ACCESS_KEY</c> over the serialized profile secret.
+    /// Uses UnityWebRequest for reliable Editor compilation.
     /// </summary>
     public sealed class S3DeliveryProvider : IDeliveryProvider
     {
@@ -91,26 +93,24 @@ namespace FurkanGok.BuildFlow.Delivery
                     $"SignedHeaders={signedHeaders}, " +
                     $"Signature={signature}";
 
-                using (var client = new HttpClient())
-                using (var content = new ByteArrayContent(File.ReadAllBytes(artifactPath)))
+                var fileBytes = File.ReadAllBytes(artifactPath);
+                using (var request = new UnityWebRequest(url, UnityWebRequest.kHttpVerbPUT))
                 {
-                    content.Headers.TryAddWithoutValidation("Content-Type", contentType);
+                    request.uploadHandler = new UploadHandlerRaw(fileBytes);
+                    request.downloadHandler = new DownloadHandlerBuffer();
+                    request.SetRequestHeader("Content-Type", contentType);
+                    request.SetRequestHeader("x-amz-content-sha256", payloadHash);
+                    request.SetRequestHeader("x-amz-date", amzDate);
+                    request.SetRequestHeader("Authorization", authorization);
 
-                    var request = new HttpRequestMessage(HttpMethod.Put, url)
-                    {
-                        Content = content
-                    };
-                    request.Headers.TryAddWithoutValidation("Host", endpointHost);
-                    request.Headers.TryAddWithoutValidation("x-amz-content-sha256", payloadHash);
-                    request.Headers.TryAddWithoutValidation("x-amz-date", amzDate);
-                    request.Headers.TryAddWithoutValidation("Authorization", authorization);
+                    SendBlocking(request, TimeSpan.FromMinutes(10));
 
-                    var response = client.SendAsync(request).GetAwaiter().GetResult();
-                    var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-                    if (!response.IsSuccessStatusCode)
+                    var body = request.downloadHandler != null ? request.downloadHandler.text : string.Empty;
+                    if (request.result != UnityWebRequest.Result.Success || request.responseCode < 200 ||
+                        request.responseCode >= 300)
                     {
                         return DeliveryResult.Failure(
-                            $"S3 upload failed ({(int)response.StatusCode} {response.ReasonPhrase}): {TrimForLog(body)}");
+                            $"S3 upload failed ({request.responseCode}): {TrimForLog(body)}");
                     }
                 }
 
@@ -121,6 +121,22 @@ namespace FurkanGok.BuildFlow.Delivery
             {
                 Debug.LogException(ex);
                 return DeliveryResult.Failure($"S3 delivery failed: {ex.Message}");
+            }
+        }
+
+        private static void SendBlocking(UnityWebRequest request, TimeSpan timeout)
+        {
+            var operation = request.SendWebRequest();
+            var deadline = DateTime.UtcNow + timeout;
+            while (!operation.isDone)
+            {
+                if (DateTime.UtcNow > deadline)
+                {
+                    request.Abort();
+                    throw new TimeoutException("S3 upload timed out.");
+                }
+
+                Thread.Sleep(20);
             }
         }
 
@@ -155,7 +171,6 @@ namespace FurkanGok.BuildFlow.Delivery
 
                 endpoint = endpoint.TrimEnd('/');
 
-                // Allow either host-only or bucket.virtual-host style endpoints.
                 if (endpoint.StartsWith(bucket + ".", StringComparison.OrdinalIgnoreCase))
                     return endpoint;
 

@@ -1,8 +1,48 @@
 using System;
-using UnityEditor;
+using System.Reflection;
 
 namespace FurkanGok.BuildFlow.Validation.Rules
 {
+    internal static class PlayerSettingsProbe
+    {
+        public static bool? TryGetAndroidBool(string propertyName) =>
+            TryGetNestedBool("UnityEditor.PlayerSettings+Android, UnityEditor", propertyName);
+
+        public static bool? TryGetIosBool(string propertyName) =>
+            TryGetNestedBool("UnityEditor.PlayerSettings+iOS, UnityEditor", propertyName);
+
+        public static string TryGetIosString(string propertyName)
+        {
+            try
+            {
+                var type = Type.GetType("UnityEditor.PlayerSettings+iOS, UnityEditor");
+                var prop = type?.GetProperty(propertyName, BindingFlags.Public | BindingFlags.Static);
+                return prop?.GetValue(null, null) as string;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static bool? TryGetNestedBool(string typeName, string propertyName)
+        {
+            try
+            {
+                var type = Type.GetType(typeName);
+                var prop = type?.GetProperty(propertyName, BindingFlags.Public | BindingFlags.Static);
+                if (prop == null || prop.PropertyType != typeof(bool))
+                    return null;
+
+                return (bool)prop.GetValue(null, null);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+
     public sealed class AndroidMinSdkRule : IValidationRule
     {
         public string RuleId => "android.minSdk";
@@ -97,15 +137,23 @@ namespace FurkanGok.BuildFlow.Validation.Rules
                     RuleId, RuleName, ValidationSeverity.Information, Description, "Not applicable.", true);
             }
 
-            var main = PlayerSettings.Android.useCustomMainGradleTemplate;
-            var props = PlayerSettings.Android.useCustomGradlePropertiesTemplate;
-            var passed = main && props;
+            // Resolve via reflection so the rule compiles across Unity versions / missing Android module.
+            var main = PlayerSettingsProbe.TryGetAndroidBool("useCustomMainGradleTemplate");
+            var props = PlayerSettingsProbe.TryGetAndroidBool("useCustomGradlePropertiesTemplate");
+            if (!main.HasValue || !props.HasValue)
+            {
+                return new ValidationResult(
+                    RuleId, RuleName, ValidationSeverity.Information, Description,
+                    "Could not read Android Gradle template Player Settings on this Unity version.",
+                    true);
+            }
 
+            var passed = main.Value && props.Value;
             return new ValidationResult(
                 RuleId, RuleName, Severity, Description,
                 passed
                     ? "Custom main Gradle template and Gradle properties template are enabled."
-                    : $"Custom Gradle templates incomplete (useCustomMainGradleTemplate={main}, useCustomGradlePropertiesTemplate={props}). Enable both in Player Settings → Android → Publishing Settings when you rely on project Gradle customization.",
+                    : $"Custom Gradle templates incomplete (useCustomMainGradleTemplate={main.Value}, useCustomGradlePropertiesTemplate={props.Value}). Enable both in Player Settings → Android → Publishing Settings when you rely on project Gradle customization.",
                 passed);
         }
     }
@@ -127,7 +175,7 @@ namespace FurkanGok.BuildFlow.Validation.Rules
 
             var teamId = !string.IsNullOrWhiteSpace(profile.IosTeamId)
                 ? profile.IosTeamId.Trim()
-                : PlayerSettings.iOS.appleDeveloperTeamID;
+                : PlayerSettingsProbe.TryGetIosString("appleDeveloperTeamID");
 
             var passed = !string.IsNullOrWhiteSpace(teamId);
             return new ValidationResult(
@@ -154,10 +202,18 @@ namespace FurkanGok.BuildFlow.Validation.Rules
                     RuleId, RuleName, ValidationSeverity.Information, Description, "Not applicable.", true);
             }
 
-            var automatic = PlayerSettings.iOS.appleEnableAutomaticSigning;
+            var automatic = PlayerSettingsProbe.TryGetIosBool("appleEnableAutomaticSigning");
+            if (!automatic.HasValue)
+            {
+                return new ValidationResult(
+                    RuleId, RuleName, Severity, Description,
+                    "Could not read Apple automatic signing Player Settings on this Unity version.",
+                    true);
+            }
+
             return new ValidationResult(
                 RuleId, RuleName, Severity, Description,
-                automatic
+                automatic.Value
                     ? "Apple automatic signing is enabled in Player Settings."
                     : "Apple automatic signing is disabled. Ensure provisioning profiles are configured for the exported Xcode project.",
                 true);

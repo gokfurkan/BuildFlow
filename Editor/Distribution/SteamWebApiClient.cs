@@ -1,13 +1,15 @@
 using System;
-using System.Net.Http;
+using System.Threading;
 using FurkanGok.BuildFlow;
 using UnityEngine;
+using UnityEngine.Networking;
 
 namespace FurkanGok.BuildFlow.Distribution
 {
     /// <summary>
     /// Lightweight partner Steam Web API helper for post-upload build status polling.
     /// Prefer <c>BUILDFLOW_STEAM_WEB_API_KEY</c> over the serialized profile key.
+    /// Uses UnityWebRequest for reliable Editor compilation.
     /// </summary>
     public static class SteamWebApiClient
     {
@@ -46,25 +48,26 @@ namespace FurkanGok.BuildFlow.Distribution
             try
             {
                 var url =
-                    $"{GetAppBuildsUrl}?key={Uri.EscapeDataString(apiKey.Trim())}" +
-                    $"&appid={Uri.EscapeDataString(appId.Trim())}&count=1";
+                    $"{GetAppBuildsUrl}?key={UnityWebRequest.EscapeURL(apiKey.Trim())}" +
+                    $"&appid={UnityWebRequest.EscapeURL(appId.Trim())}&count=1";
 
-                using (var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) })
-                using (var response = client.GetAsync(url).GetAwaiter().GetResult())
+                using (var request = UnityWebRequest.Get(url))
                 {
-                    var body = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
-                    if (!response.IsSuccessStatusCode)
+                    SendBlocking(request, TimeSpan.FromSeconds(30));
+
+                    var body = request.downloadHandler != null ? request.downloadHandler.text : string.Empty;
+                    if (request.result != UnityWebRequest.Result.Success || request.responseCode < 200 ||
+                        request.responseCode >= 300)
                     {
                         return new SteamBuildStatusResult
                         {
                             Succeeded = false,
                             Message =
-                                $"GetAppBuilds failed ({(int)response.StatusCode} {response.ReasonPhrase}): {TrimForLog(body)}",
+                                $"GetAppBuilds failed ({request.responseCode}): {TrimForLog(body)}",
                             RawResponse = body
                         };
                     }
 
-                    // Partner responses vary; keep parsing resilient and surface a useful summary.
                     var summary = SummarizeBuildsResponse(body);
                     return new SteamBuildStatusResult
                     {
@@ -85,12 +88,27 @@ namespace FurkanGok.BuildFlow.Distribution
             }
         }
 
+        private static void SendBlocking(UnityWebRequest request, TimeSpan timeout)
+        {
+            var operation = request.SendWebRequest();
+            var deadline = DateTime.UtcNow + timeout;
+            while (!operation.isDone)
+            {
+                if (DateTime.UtcNow > deadline)
+                {
+                    request.Abort();
+                    throw new TimeoutException("Steam Web API request timed out.");
+                }
+
+                Thread.Sleep(20);
+            }
+        }
+
         private static string SummarizeBuildsResponse(string body)
         {
             if (string.IsNullOrWhiteSpace(body))
                 return "Steam GetAppBuilds returned an empty body.";
 
-            // Avoid hard dependency on a rigid schema; extract buildid when present.
             var buildId = TryExtractJsonNumber(body, "buildid") ?? TryExtractJsonNumber(body, "BuildID");
             if (!string.IsNullOrEmpty(buildId))
                 return $"Steam GetAppBuilds ok. Latest buildid={buildId}.";
