@@ -17,7 +17,7 @@ namespace FurkanGok.BuildFlow.Validation.Rules
             if (profile == null || profile.TargetPlatform != BuildFlowTargetPlatform.IosXcodeProject)
                 return new ValidationResult(RuleId, RuleName, ValidationSeverity.Information, Description, "Not applicable.", true);
 
-            var passed = BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.iOS, BuildTarget.iOS);
+            var passed = PlatformSupportUtility.IsBuildTargetSupported(BuildFlowTargetPlatform.IosXcodeProject);
             return new ValidationResult(
                 RuleId, RuleName, Severity, Description,
                 passed

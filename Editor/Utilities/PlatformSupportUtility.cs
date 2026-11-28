@@ -25,7 +25,25 @@ namespace FurkanGok.BuildFlow.Utilities
         public static bool IsBuildTargetSupported(BuildFlowTargetPlatform platform)
         {
             var target = ToUnityBuildTarget(platform);
-            return BuildPipeline.IsBuildTargetSupported(BuildPipeline.GetBuildTargetGroup(target), target);
+            return BuildPipeline.IsBuildTargetSupported(ToBuildTargetGroup(target), target);
+        }
+
+        public static BuildTargetGroup ToBuildTargetGroup(BuildTarget target)
+        {
+            switch (target)
+            {
+                case BuildTarget.StandaloneWindows64:
+                case BuildTarget.StandaloneWindows:
+                case BuildTarget.StandaloneOSX:
+                case BuildTarget.StandaloneLinux64:
+                    return BuildTargetGroup.Standalone;
+                case BuildTarget.Android:
+                    return BuildTargetGroup.Android;
+                case BuildTarget.iOS:
+                    return BuildTargetGroup.iOS;
+                default:
+                    return BuildTargetGroup.Unknown;
+            }
         }
 
         public static string GetDisplayName(BuildFlowTargetPlatform platform)

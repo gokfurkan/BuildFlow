@@ -28,6 +28,7 @@ namespace FurkanGok.BuildFlow.Validation
                 new WindowsArchitectureRule(),
                 new WindowsOutputPathRule(),
                 new WindowsExeNameRule(),
+                new WindowsScriptingBackendRule(),
 
                 new AndroidSupportRule(),
                 new AndroidSdkNdkRule(),
@@ -35,12 +36,29 @@ namespace FurkanGok.BuildFlow.Validation
                 new AndroidVersionCodeRule(),
                 new AndroidPackageFormatRule(),
                 new AndroidSigningRule(),
+                new AndroidArchitectureRule(),
+                new AndroidMinSdkRule(),
+                new AndroidTargetSdkRule(),
+                new AndroidGradleProjectRule(),
 
                 new IosSupportRule(),
                 new IosBundleIdentifierRule(),
                 new IosExportDirectoryRule(),
                 new IosVersionRule(),
-                new IosMacLimitationRule()
+                new IosMacLimitationRule(),
+                new IosTeamIdRule(),
+                new IosAutomaticSigningRule(),
+                new RemoteMacAgentRule(),
+
+                new LocalDeliveryDirectoryRule(),
+                new SmtpDeliveryRule(),
+                new S3DeliveryRule(),
+                new RcloneDeliveryRule(),
+                new SteamWindowsOnlyRule(),
+                new SteamAppDepotRule(),
+                new SteamContentRootRule(),
+                new SteamCmdUploadRule(),
+                new SteamSetLiveWarningRule()
             };
         }
 

@@ -18,16 +18,31 @@ namespace FurkanGok.BuildFlow.Build.Platform
 
         public void ApplyPreBuildSettings(BuildFlowProfile profile, out IDisposableBuildState restoreState)
         {
-            restoreState = new NoopBuildState();
+            var previousBundleVersion = PlayerSettings.bundleVersion;
+            PlayerSettings.bundleVersion = profile.ApplicationVersion;
+            restoreState = new WindowsSettingsRestoreState(previousBundleVersion);
         }
 
         public void ValidateGeneratedOutput(string locationPathName, BuildFlowBuildResult result)
         {
             if (!File.Exists(locationPathName))
             {
-                result.ErrorSummary = string.IsNullOrEmpty(result.ErrorSummary)
-                    ? $"Expected Windows EXE was not found at '{locationPathName}'."
-                    : result.ErrorSummary;
+                result.MarkFailed($"Expected Windows EXE was not found at '{locationPathName}'.");
+            }
+        }
+
+        private sealed class WindowsSettingsRestoreState : IDisposableBuildState
+        {
+            private readonly string _bundleVersion;
+
+            public WindowsSettingsRestoreState(string bundleVersion)
+            {
+                _bundleVersion = bundleVersion;
+            }
+
+            public void Dispose()
+            {
+                PlayerSettings.bundleVersion = _bundleVersion;
             }
         }
     }

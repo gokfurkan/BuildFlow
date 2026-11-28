@@ -23,6 +23,9 @@ namespace FurkanGok.BuildFlow.Build.Platform
             var previousVersionCode = PlayerSettings.Android.bundleVersionCode;
             var previousAppId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
 
+            var previousMinSdk = PlayerSettings.Android.minSdkVersion;
+            var previousTargetSdk = PlayerSettings.Android.targetSdkVersion;
+
             EditorUserBuildSettings.buildAppBundle = profile.TargetPlatform == BuildFlowTargetPlatform.AndroidAab;
             PlayerSettings.bundleVersion = profile.ApplicationVersion;
 
@@ -32,20 +35,26 @@ namespace FurkanGok.BuildFlow.Build.Platform
             if (profile.OverrideAndroidBundleIdentifier && !string.IsNullOrWhiteSpace(profile.AndroidBundleIdentifier))
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, profile.AndroidBundleIdentifier);
 
+            if (profile.AndroidMinSdkOverride > 0)
+                PlayerSettings.Android.minSdkVersion = (AndroidSdkVersions)profile.AndroidMinSdkOverride;
+
+            if (profile.AndroidTargetSdkOverride > 0)
+                PlayerSettings.Android.targetSdkVersion = (AndroidSdkVersions)profile.AndroidTargetSdkOverride;
+
             restoreState = new AndroidSettingsRestoreState(
                 previousBundle,
                 previousBundleVersion,
                 previousVersionCode,
-                previousAppId);
+                previousAppId,
+                previousMinSdk,
+                previousTargetSdk);
         }
 
         public void ValidateGeneratedOutput(string locationPathName, BuildFlowBuildResult result)
         {
             if (!File.Exists(locationPathName))
             {
-                result.ErrorSummary = string.IsNullOrEmpty(result.ErrorSummary)
-                    ? $"Expected Android package was not found at '{locationPathName}'."
-                    : result.ErrorSummary;
+                result.MarkFailed($"Expected Android package was not found at '{locationPathName}'.");
             }
         }
 
@@ -55,13 +64,23 @@ namespace FurkanGok.BuildFlow.Build.Platform
             private readonly string _bundleVersion;
             private readonly int _versionCode;
             private readonly string _applicationId;
+            private readonly AndroidSdkVersions _minSdk;
+            private readonly AndroidSdkVersions _targetSdk;
 
-            public AndroidSettingsRestoreState(bool buildAppBundle, string bundleVersion, int versionCode, string applicationId)
+            public AndroidSettingsRestoreState(
+                bool buildAppBundle,
+                string bundleVersion,
+                int versionCode,
+                string applicationId,
+                AndroidSdkVersions minSdk,
+                AndroidSdkVersions targetSdk)
             {
                 _buildAppBundle = buildAppBundle;
                 _bundleVersion = bundleVersion;
                 _versionCode = versionCode;
                 _applicationId = applicationId;
+                _minSdk = minSdk;
+                _targetSdk = targetSdk;
             }
 
             public void Dispose()
@@ -69,6 +88,8 @@ namespace FurkanGok.BuildFlow.Build.Platform
                 EditorUserBuildSettings.buildAppBundle = _buildAppBundle;
                 PlayerSettings.bundleVersion = _bundleVersion;
                 PlayerSettings.Android.bundleVersionCode = _versionCode;
+                PlayerSettings.Android.minSdkVersion = _minSdk;
+                PlayerSettings.Android.targetSdkVersion = _targetSdk;
                 if (!string.IsNullOrEmpty(_applicationId))
                     PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, _applicationId);
             }

@@ -28,6 +28,32 @@ namespace FurkanGok.BuildFlow.Build
         public string ReportPath;
         public bool IsXcodeExportOnly;
         public string Notes;
+        public bool PackagingAttempted;
+        public bool PackagingSucceeded;
+        public string PackagePath;
+        public string ChecksumPath;
+        public string PackagingMessage;
+        public bool DeliveryAttempted;
+        public bool DeliverySucceeded;
+        public string DeliveryPath;
+        public string DeliveryMessage;
+        public bool DistributionAttempted;
+        public bool DistributionSucceeded;
+        public string DistributionPath;
+        public string DistributionMessage;
+        public string SteamAppBuildVdfPath;
+        public bool SteamUploadAttempted;
+        public bool SteamUploadSucceeded;
+        public bool RemoteMacAgentAttempted;
+        public bool RemoteMacAgentSucceeded;
+        public string RemoteMacAgentJobId;
+        public string RemoteMacAgentMessage;
+        public string RemoteMacAgentArtifactPath;
+        public long UnityTotalSizeBytes;
+        public string UnityTotalSizeDisplay;
+        public double UnityBuildTimeMs;
+        public string BuildStepsSummary;
+        public BuildStepTimingEntry[] TopBuildSteps;
 
         public BuildFlowResultStatus Status
         {
@@ -37,6 +63,19 @@ namespace FurkanGok.BuildFlow.Build
                     return status;
                 return BuildFlowResultStatus.Unknown;
             }
+        }
+
+        public void MarkFailed(string summary, int errorCount = 1)
+        {
+            Result = BuildFlowResultStatus.Failed.ToString();
+            if (!string.IsNullOrEmpty(summary))
+            {
+                ErrorSummary = string.IsNullOrEmpty(ErrorSummary)
+                    ? summary
+                    : ErrorSummary;
+            }
+
+            ErrorCount = Math.Max(errorCount, Math.Max(1, ErrorCount));
         }
 
         public static BuildFlowBuildResult CreateSkeleton(BuildFlowProfile profile)

@@ -18,7 +18,7 @@ namespace FurkanGok.BuildFlow.Validation.Rules
             if (!IsAndroid(profile))
                 return NotApplicable();
 
-            var passed = BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Android, BuildTarget.Android);
+            var passed = PlatformSupportUtility.IsBuildTargetSupported(BuildFlowTargetPlatform.AndroidApk);
             return new ValidationResult(
                 RuleId, RuleName, Severity, Description,
                 passed
@@ -62,12 +62,12 @@ namespace FurkanGok.BuildFlow.Validation.Rules
             }
 
             // Unity may embed/manage SDK paths without EditorPrefs; treat missing prefs as warning when module is installed.
-            if (BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Android, BuildTarget.Android))
+            if (PlatformSupportUtility.IsBuildTargetSupported(BuildFlowTargetPlatform.AndroidApk))
             {
                 return new ValidationResult(
                     RuleId, RuleName, ValidationSeverity.Warning, Description,
                     "Android module is installed, but SDK/NDK paths were not detected in EditorPrefs or environment variables. Verify External Tools settings before release builds.",
-                    true);
+                    false);
             }
 
             return new ValidationResult(
@@ -192,7 +192,45 @@ namespace FurkanGok.BuildFlow.Validation.Rules
             return new ValidationResult(
                 RuleId, RuleName, Severity, Description,
                 "Release Android build does not appear to have a complete custom keystore configuration. Configure signing in Player Settings before publishing. BuildFlow never reads or displays keystore passwords.",
-                true);
+                false);
+        }
+    }
+
+    public sealed class AndroidArchitectureRule : IValidationRule
+    {
+        public string RuleId => "android.architecture";
+        public string RuleName => "Android Architecture";
+        public ValidationSeverity Severity => ValidationSeverity.Warning;
+        public string Description => "Release Android builds should include ARM64.";
+
+        public ValidationResult Evaluate(BuildFlowProfile profile)
+        {
+            if (profile == null ||
+                (profile.TargetPlatform != BuildFlowTargetPlatform.AndroidApk &&
+                 profile.TargetPlatform != BuildFlowTargetPlatform.AndroidAab))
+            {
+                return new ValidationResult(
+                    RuleId, RuleName, ValidationSeverity.Information, Description, "Not applicable.", true);
+            }
+
+            var architectures = PlayerSettings.Android.targetArchitectures;
+            var hasArm64 = (architectures & AndroidArchitecture.ARM64) != 0;
+            if (hasArm64)
+            {
+                return new ValidationResult(
+                    RuleId, RuleName, Severity, Description,
+                    $"Android target architectures include ARM64 ({architectures}).",
+                    true);
+            }
+
+            var severity = profile.BuildConfiguration == BuildFlowBuildConfiguration.Release && !profile.DevelopmentBuild
+                ? ValidationSeverity.Warning
+                : ValidationSeverity.Information;
+
+            return new ValidationResult(
+                RuleId, RuleName, severity, Description,
+                $"Android target architectures ({architectures}) do not include ARM64. Google Play requires 64-bit support.",
+                severity == ValidationSeverity.Information);
         }
     }
 }

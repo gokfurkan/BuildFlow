@@ -1,11 +1,12 @@
 {
   "name": "com.furkangok.buildflow",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "displayName": "BuildFlow",
-  "description": "A professional Unity Editor toolkit for build automation and release management across Android, iOS, Windows, and Steam. BuildFlow centralizes profiles, validation, packaging, delivery, and distribution in a single Editor-only workflow.",
+  "description": "Editor-only Unity toolkit for build automation across Android, iOS, and Windows with packaging, SMTP/S3/rclone delivery, SteamPipe staging, remote Mac agent hooks, batch builds, and CI CLI.",
   "unity": "6000.3",
   "author": {
-    "name": "Furkan Gök"
+    "name": "Furkan Gök",
+    "url": "https://github.com/gokfurkan"
   },
   "keywords": [
     "build",
@@ -15,7 +16,28 @@
     "ios",
     "windows",
     "steam",
-    "editor"
+    "editor",
+    "ci",
+    "s3",
+    "smtp"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gokfurkan/BuildFlow.git"
+  },
+  "changelogUrl": "https://github.com/gokfurkan/BuildFlow/blob/main/CHANGELOG.md",
+  "documentationUrl": "https://github.com/gokfurkan/BuildFlow/blob/main/README.md",
+  "samples": [
+    {
+      "displayName": "Remote Mac Agent Protocol",
+      "description": "HTTP protocol notes for an iOS remote Mac build agent.",
+      "path": "Samples~/RemoteMacAgent"
+    },
+    {
+      "displayName": "Profile Setup Notes",
+      "description": "Starter guidance for creating BuildFlow profiles and handling secrets.",
+      "path": "Samples~/Profiles"
+    }
+  ]
 }

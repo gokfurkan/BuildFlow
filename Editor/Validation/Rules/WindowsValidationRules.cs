@@ -1,6 +1,7 @@
 using System.IO;
 using FurkanGok.BuildFlow.Utilities;
 using UnityEditor;
+using UnityEditor.Build;
 
 namespace FurkanGok.BuildFlow.Validation.Rules
 {
@@ -16,7 +17,7 @@ namespace FurkanGok.BuildFlow.Validation.Rules
             if (profile == null || profile.TargetPlatform != BuildFlowTargetPlatform.WindowsStandaloneX64)
                 return NotApplicable();
 
-            var passed = BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
+            var passed = PlatformSupportUtility.IsBuildTargetSupported(BuildFlowTargetPlatform.WindowsStandaloneX64);
             return new ValidationResult(
                 RuleId, RuleName, Severity, Description,
                 passed
@@ -27,6 +28,38 @@ namespace FurkanGok.BuildFlow.Validation.Rules
 
         private ValidationResult NotApplicable() =>
             new ValidationResult(RuleId, RuleName, ValidationSeverity.Information, Description, "Not applicable.", true);
+    }
+
+    public sealed class WindowsScriptingBackendRule : IValidationRule
+    {
+        public string RuleId => "windows.scriptingBackend";
+        public string RuleName => "Windows Scripting Backend";
+        public ValidationSeverity Severity => ValidationSeverity.Information;
+        public string Description => "Reports the standalone scripting backend for Windows builds.";
+
+        public ValidationResult Evaluate(BuildFlowProfile profile)
+        {
+            if (profile == null || profile.TargetPlatform != BuildFlowTargetPlatform.WindowsStandaloneX64)
+            {
+                return new ValidationResult(
+                    RuleId, RuleName, ValidationSeverity.Information, Description, "Not applicable.", true);
+            }
+
+            var backend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Standalone);
+            var isRelease = profile.BuildConfiguration == BuildFlowBuildConfiguration.Release && !profile.DevelopmentBuild;
+            if (isRelease && backend == ScriptingImplementation.Mono2x)
+            {
+                return new ValidationResult(
+                    RuleId, RuleName, ValidationSeverity.Warning, Description,
+                    "Release Windows builds are using the Mono scripting backend. Consider IL2CPP for shipping builds.",
+                    false);
+            }
+
+            return new ValidationResult(
+                RuleId, RuleName, Severity, Description,
+                $"Standalone scripting backend is {backend}.",
+                true);
+        }
     }
 
     public sealed class WindowsArchitectureRule : IValidationRule

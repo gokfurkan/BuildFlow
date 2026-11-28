@@ -1,0 +1,42 @@
+# Lightweight sample for host Unity projects consuming BuildFlow.
+name: BuildFlow CI Sample
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile_name:
+        description: BuildFlow profile display name
+        required: true
+        default: Windows Release
+      use_batch:
+        description: If true, build all profiles (or set batch_profiles)
+        required: false
+        default: "false"
+      batch_profiles:
+        description: Comma-separated profile names (optional)
+        required: false
+        default: ""
+
+jobs:
+  buildflow-notes:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Print recommended Unity commands
+        shell: pwsh
+        run: |
+          Write-Host "Prefer the GameCI sample workflow for a full licensed Unity environment:"
+          Write-Host "  .github/workflows/buildflow-gameci-sample.yml"
+          Write-Host ""
+          if ("${{ inputs.use_batch }}" -eq "true" -or "${{ inputs.batch_profiles }}" -ne "") {
+            $profiles = if ("${{ inputs.batch_profiles }}" -ne "") { "${{ inputs.batch_profiles }}" } else { "<all profiles>" }
+            Write-Host "Batch:"
+            Write-Host "Unity -batchmode -quit -projectPath . -executeMethod FurkanGok.BuildFlow.Cli.BuildFlowCli.BuildBatch -buildFlowProfiles `"$profiles`" -buildFlowStopOnFailure"
+          } else {
+            Write-Host "Single:"
+            Write-Host "Unity -batchmode -quit -projectPath . -executeMethod FurkanGok.BuildFlow.Cli.BuildFlowCli.Build -buildFlowProfile `"${{ inputs.profile_name }}`""
+          }
+          Write-Host ""
+          Write-Host "GitHub Job Summary is written automatically when GITHUB_STEP_SUMMARY is set."

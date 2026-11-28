@@ -31,6 +31,9 @@
 # Jetbrains Rider personal-layer settings
 *.DotSettings.user
 
+# JetBrains Rider / IntelliJ
+.idea/
+
 # Visual Studio cache directory
 .vs/
 

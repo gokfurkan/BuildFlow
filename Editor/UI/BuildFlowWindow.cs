@@ -21,15 +21,22 @@ namespace FurkanGok.BuildFlow.UI
             Dashboard,
             Profiles,
             Build,
+            Batch,
             History
         }
 
         private BuildExecutionService _executionService;
         private BuildHistoryService _historyService;
+        private BatchBuildService _batchService;
         private BuildFlowProfile _selectedProfile;
         private ValidationReport _lastValidation;
         private BuildFlowBuildResult _lastResult;
+        private BatchBuildResult _lastBatchResult;
         private Page _currentPage = Page.Dashboard;
+        private string _historyStatusFilter = "All";
+        private string _historySearch = string.Empty;
+        private readonly HashSet<string> _batchSelectedProfileIds = new HashSet<string>();
+        private bool _batchStopOnFailure;
 
         private VisualElement _content;
         private readonly Dictionary<Page, Button> _navButtons = new Dictionary<Page, Button>();
@@ -47,7 +54,9 @@ namespace FurkanGok.BuildFlow.UI
         {
             _executionService = new BuildExecutionService();
             _historyService = new BuildHistoryService();
+            _batchService = new BatchBuildService(_executionService);
             _executionService.OperationChanged += _ => Repaint();
+            _executionService.ProgressChanged += (_, __) => Repaint();
             _executionService.BuildCompleted += result =>
             {
                 _lastResult = result;
@@ -97,6 +106,7 @@ namespace FurkanGok.BuildFlow.UI
             AddNav(sidebar, Page.Dashboard, "Dashboard");
             AddNav(sidebar, Page.Profiles, "Profiles");
             AddNav(sidebar, Page.Build, "Build");
+            AddNav(sidebar, Page.Batch, "Batch");
             AddNav(sidebar, Page.History, "History");
         }
 
@@ -134,6 +144,9 @@ namespace FurkanGok.BuildFlow.UI
                     break;
                 case Page.Build:
                     BuildBuildPage(scroll);
+                    break;
+                case Page.Batch:
+                    BuildBatchPage(scroll);
                     break;
                 case Page.History:
                     BuildHistoryPage(scroll);
@@ -202,11 +215,14 @@ namespace FurkanGok.BuildFlow.UI
                     recent.Add(InfoRow($"{entry.ProfileName} · {entry.Target}", $"{entry.Result} · {entry.StartTimeUtc}"));
             }
 
-            var steam = Section(root, "Steam Distribution (Roadmap)");
+            var steam = Section(root, "Steam Distribution");
             steam.Add(new Label(SteamDistributionRoadmap.Summary));
-            var help = new Label("Planned: " + string.Join(", ", SteamDistributionRoadmap.PlannedCapabilities));
-            help.AddToClassList("buildflow-help");
-            steam.Add(help);
+            var implemented = new Label("Available: " + string.Join(", ", SteamDistributionRoadmap.ImplementedCapabilities));
+            implemented.AddToClassList("buildflow-help");
+            steam.Add(implemented);
+            var planned = new Label("Later: " + string.Join(", ", SteamDistributionRoadmap.PlannedCapabilities));
+            planned.AddToClassList("buildflow-help");
+            steam.Add(planned);
         }
 
         private void BuildProfilesPage(VisualElement root)
@@ -346,6 +362,22 @@ namespace FurkanGok.BuildFlow.UI
 
                 var scenes = BuildFlowSceneResolver.ResolveEnabledScenePaths(_selectedProfile);
                 config.Add(InfoRow("Scenes", scenes.Length == 0 ? "None" : string.Join(", ", scenes)));
+                config.Add(InfoRow("Package artifacts", _selectedProfile.PackageArtifacts ? "Enabled" : "Disabled"));
+                config.Add(InfoRow("Local delivery", _selectedProfile.DeliverToLocalFolder ? "Enabled" : "Disabled"));
+                config.Add(InfoRow(
+                    "Steam staging",
+                    _selectedProfile.PrepareSteamStaging
+                        ? $"Enabled (App {_selectedProfile.SteamAppId} / Depot {_selectedProfile.SteamDepotId})"
+                        : "Disabled"));
+
+                if (_selectedProfile.NativeBuildProfile != null)
+                {
+                    var nativeHelp = new Label(
+                        "A native Unity Build Profile is assigned. BuildFlow will use BuildPlayerWithProfileOptions; " +
+                        "the scene list and some BuildFlow platform overrides may be ignored.");
+                    nativeHelp.AddToClassList("buildflow-help");
+                    config.Add(nativeHelp);
+                }
             }
 
             var validationSection = Section(root, "Validation");
@@ -380,6 +412,10 @@ namespace FurkanGok.BuildFlow.UI
             buildButton.SetEnabled(!_executionService.IsBuilding);
             execToolbar.Add(buildButton);
 
+            var cancelButton = new Button(() => _executionService.RequestCancel()) { text = "Cancel" };
+            cancelButton.SetEnabled(_executionService.IsBuilding && _executionService.CanCancel);
+            execToolbar.Add(cancelButton);
+
             execToolbar.Add(new Button(() =>
             {
                 if (_lastResult != null && !string.IsNullOrEmpty(_lastResult.OutputPath))
@@ -389,14 +425,86 @@ namespace FurkanGok.BuildFlow.UI
             }) { text = "Open Output Folder" });
 
             exec.Add(InfoRow("Current operation", _executionService.CurrentOperation));
+            exec.Add(InfoRow("Progress", $"{_executionService.CurrentProgress * 100f:0}%"));
+            if (_executionService.IsBuilding && !_executionService.CanCancel)
+            {
+                var note = new Label("Unity BuildPlayer is running and cannot be cancelled mid-compile.");
+                note.AddToClassList("buildflow-help");
+                exec.Add(note);
+            }
+
+            var progress = new ProgressBar
+            {
+                value = _executionService.CurrentProgress * 100f,
+                title = _executionService.CurrentOperation
+            };
+            progress.AddToClassList("buildflow-progress");
+            exec.Add(progress);
 
             if (_lastResult != null)
             {
                 exec.Add(InfoRow("Last result", _lastResult.Result));
                 exec.Add(InfoRow("Duration", $"{_lastResult.DurationSeconds:0.##}s"));
                 exec.Add(InfoRow("Output size", _lastResult.OutputSizeDisplay ?? "—"));
+                if (!string.IsNullOrEmpty(_lastResult.UnityTotalSizeDisplay))
+                    exec.Add(InfoRow("Unity reported size", _lastResult.UnityTotalSizeDisplay));
+                if (_lastResult.UnityBuildTimeMs > 0)
+                    exec.Add(InfoRow("Unity build time", $"{_lastResult.UnityBuildTimeMs:0} ms"));
                 exec.Add(InfoRow("Warnings / Errors", $"{_lastResult.WarningCount} / {_lastResult.ErrorCount}"));
                 exec.Add(InfoRow("Output path", _lastResult.OutputPath ?? "—"));
+                if (!string.IsNullOrEmpty(_lastResult.BuildStepsSummary))
+                {
+                    var steps = new Label(_lastResult.BuildStepsSummary);
+                    steps.AddToClassList("buildflow-help");
+                    exec.Add(new Label("Top Unity build steps"));
+                    exec.Add(steps);
+                }
+                if (_lastResult.PackagingAttempted)
+                {
+                    exec.Add(InfoRow(
+                        "Package",
+                        _lastResult.PackagingSucceeded
+                            ? (_lastResult.PackagePath ?? "Succeeded")
+                            : (_lastResult.PackagingMessage ?? "Failed")));
+                    if (!string.IsNullOrEmpty(_lastResult.ChecksumPath))
+                        exec.Add(InfoRow("Checksum", _lastResult.ChecksumPath));
+                }
+
+                if (_lastResult.DeliveryAttempted)
+                {
+                    exec.Add(InfoRow(
+                        "Delivery",
+                        _lastResult.DeliverySucceeded
+                            ? (_lastResult.DeliveryPath ?? "Succeeded")
+                            : (_lastResult.DeliveryMessage ?? "Failed")));
+                }
+
+                if (_lastResult.DistributionAttempted)
+                {
+                    exec.Add(InfoRow(
+                        "Steam",
+                        _lastResult.DistributionSucceeded
+                            ? (_lastResult.DistributionPath ?? "Succeeded")
+                            : (_lastResult.DistributionMessage ?? "Failed")));
+                    if (!string.IsNullOrEmpty(_lastResult.SteamAppBuildVdfPath))
+                        exec.Add(InfoRow("Steam VDF", _lastResult.SteamAppBuildVdfPath));
+                    if (_lastResult.SteamUploadAttempted)
+                    {
+                        exec.Add(InfoRow(
+                            "Steam upload",
+                            _lastResult.SteamUploadSucceeded ? "Succeeded" : "Failed"));
+                    }
+                }
+
+                if (_lastResult.RemoteMacAgentAttempted)
+                {
+                    exec.Add(InfoRow(
+                        "Remote Mac",
+                        _lastResult.RemoteMacAgentSucceeded
+                            ? (_lastResult.RemoteMacAgentArtifactPath ?? _lastResult.RemoteMacAgentJobId ?? "Succeeded")
+                            : (_lastResult.RemoteMacAgentMessage ?? "Failed")));
+                }
+
                 if (!string.IsNullOrEmpty(_lastResult.ErrorSummary))
                     exec.Add(InfoRow("Summary", _lastResult.ErrorSummary));
                 if (!string.IsNullOrEmpty(_lastResult.Notes))
@@ -412,6 +520,129 @@ namespace FurkanGok.BuildFlow.UI
             }
         }
 
+        private void BuildBatchPage(VisualElement root)
+        {
+            AddPageHeader(
+                root,
+                "Batch Build",
+                "Run multiple BuildFlow profiles sequentially (multi-target / multi-config).");
+
+            var profiles = BuildFlowProfileFactory.FindAllProfiles()
+                .OrderBy(p => p.ProfileName)
+                .ToArray();
+
+            var toolbar = new VisualElement();
+            toolbar.AddToClassList("buildflow-toolbar");
+            root.Add(toolbar);
+
+            toolbar.Add(new Button(() =>
+            {
+                _batchSelectedProfileIds.Clear();
+                foreach (var profile in profiles)
+                    _batchSelectedProfileIds.Add(profile.ProfileId);
+                RefreshCurrentPage();
+            }) { text = "Select All" });
+
+            toolbar.Add(new Button(() =>
+            {
+                _batchSelectedProfileIds.Clear();
+                RefreshCurrentPage();
+            }) { text = "Clear" });
+
+            var stopToggle = new Toggle("Stop on first failure") { value = _batchStopOnFailure };
+            stopToggle.RegisterValueChangedCallback(evt => _batchStopOnFailure = evt.newValue);
+            toolbar.Add(stopToggle);
+
+            var runButton = new Button(StartBatchBuild) { text = "Run Batch" };
+            runButton.SetEnabled(!_executionService.IsBuilding && _batchSelectedProfileIds.Count > 0);
+            toolbar.Add(runButton);
+
+            var cancelButton = new Button(() => _executionService.RequestCancel()) { text = "Cancel" };
+            cancelButton.SetEnabled(_executionService.IsBuilding && _executionService.CanCancel);
+            toolbar.Add(cancelButton);
+
+            var listSection = Section(root, "Profiles");
+            if (profiles.Length == 0)
+            {
+                listSection.Add(EmptyState("Create profiles before running a batch."));
+                return;
+            }
+
+            foreach (var profile in profiles)
+            {
+                var captured = profile;
+                var row = new VisualElement();
+                row.AddToClassList("buildflow-list-item");
+
+                var toggle = new Toggle
+                {
+                    value = _batchSelectedProfileIds.Contains(captured.ProfileId),
+                    text = $"{captured.ProfileName} · {PlatformSupportUtility.GetDisplayName(captured.TargetPlatform)} · {captured.BuildConfiguration}"
+                };
+                toggle.RegisterValueChangedCallback(evt =>
+                {
+                    if (evt.newValue)
+                        _batchSelectedProfileIds.Add(captured.ProfileId);
+                    else
+                        _batchSelectedProfileIds.Remove(captured.ProfileId);
+                });
+                row.Add(toggle);
+                listSection.Add(row);
+            }
+
+            var status = Section(root, "Batch Status");
+            status.Add(InfoRow("Current operation", _executionService.CurrentOperation));
+            status.Add(InfoRow("Progress", $"{_executionService.CurrentProgress * 100f:0}%"));
+
+            if (_lastBatchResult != null)
+            {
+                status.Add(InfoRow("Last batch", _lastBatchResult.Summary));
+                status.Add(InfoRow("Duration", $"{_lastBatchResult.DurationSeconds:0.##}s"));
+                foreach (var entry in _lastBatchResult.Results)
+                {
+                    status.Add(InfoRow(
+                        entry.ProfileName,
+                        $"{entry.Result} · {entry.Target} · {entry.DurationSeconds:0.##}s"));
+                }
+            }
+            else
+            {
+                status.Add(EmptyState("No batch has been run in this session yet."));
+            }
+        }
+
+        private void StartBatchBuild()
+        {
+            if (_executionService.IsBuilding)
+                return;
+
+            var selected = BuildFlowProfileFactory.FindAllProfiles()
+                .Where(p => p != null && _batchSelectedProfileIds.Contains(p.ProfileId))
+                .OrderBy(p => p.ProfileName)
+                .ToList();
+
+            if (selected.Count == 0)
+            {
+                EditorUtility.DisplayDialog("BuildFlow", "Select at least one profile for the batch.", "OK");
+                return;
+            }
+
+            try
+            {
+                _lastBatchResult = _batchService.Execute(
+                    selected,
+                    confirmOverwrite: true,
+                    stopOnFailure: _batchStopOnFailure);
+                if (_lastBatchResult.Results.Count > 0)
+                    _lastResult = _lastBatchResult.Results[_lastBatchResult.Results.Count - 1];
+            }
+            finally
+            {
+                EditorUtility.ClearProgressBar();
+                RefreshCurrentPage();
+            }
+        }
+
         private void BuildHistoryPage(VisualElement root)
         {
             AddPageHeader(root, "Build History", "JSON reports stored in Library/BuildFlow/History/.");
@@ -424,12 +655,57 @@ namespace FurkanGok.BuildFlow.UI
             {
                 text = "Open History Folder"
             });
+            toolbar.Add(new Button(() =>
+            {
+                if (EditorUtility.DisplayDialog(
+                        "Clear BuildFlow History",
+                        "Delete all JSON build reports under Library/BuildFlow/History/?",
+                        "Clear",
+                        "Cancel"))
+                {
+                    _historyService.ClearAll();
+                    RefreshCurrentPage();
+                }
+            }) { text = "Clear All" });
+            toolbar.Add(new Button(() =>
+            {
+                var removed = _historyService.TrimTo(BuildHistoryService.DefaultRetentionCount);
+                EditorUtility.DisplayDialog(
+                    "BuildFlow",
+                    $"Trimmed history. Removed {removed} old report(s).",
+                    "OK");
+                RefreshCurrentPage();
+            }) { text = "Trim to 50" });
 
-            var history = _historyService.LoadHistory();
+            var filters = Section(root, "Filters");
+            var statusField = new PopupField<string>(
+                "Status",
+                new List<string>
+                {
+                    "All",
+                    nameof(BuildFlowResultStatus.Succeeded),
+                    nameof(BuildFlowResultStatus.Failed),
+                    nameof(BuildFlowResultStatus.Cancelled),
+                    nameof(BuildFlowResultStatus.ValidationBlocked)
+                },
+                _historyStatusFilter);
+            statusField.RegisterValueChangedCallback(evt =>
+            {
+                _historyStatusFilter = evt.newValue;
+                RefreshCurrentPage();
+            });
+            filters.Add(statusField);
+
+            var searchField = new TextField("Search") { value = _historySearch };
+            searchField.RegisterValueChangedCallback(evt => _historySearch = evt.newValue ?? string.Empty);
+            filters.Add(searchField);
+            filters.Add(new Button(RefreshCurrentPage) { text = "Apply Search" });
+
+            var history = _historyService.FilterHistory(_historyStatusFilter, null, _historySearch);
             var section = Section(root, "Past Builds");
             if (history.Count == 0)
             {
-                section.Add(EmptyState("No historical build reports yet."));
+                section.Add(EmptyState("No historical build reports match the current filters."));
                 return;
             }
 
@@ -462,8 +738,34 @@ namespace FurkanGok.BuildFlow.UI
                         PathUtility.OpenInFileBrowser(captured.OutputPath);
                 }) { text = "Output" });
 
+                item.Add(new Button(() => RebuildFromHistory(captured)) { text = "Rebuild" });
+
                 section.Add(item);
             }
+        }
+
+        private void RebuildFromHistory(BuildFlowBuildResult entry)
+        {
+            if (entry == null || string.IsNullOrWhiteSpace(entry.ProfileId))
+            {
+                EditorUtility.DisplayDialog("BuildFlow", "History entry has no profile id.", "OK");
+                return;
+            }
+
+            var profile = BuildFlowProfileFactory.FindAllProfiles()
+                .FirstOrDefault(p => p != null && p.ProfileId == entry.ProfileId);
+            if (profile == null)
+            {
+                EditorUtility.DisplayDialog(
+                    "BuildFlow",
+                    $"Could not find profile id '{entry.ProfileId}' in the project.",
+                    "OK");
+                return;
+            }
+
+            _selectedProfile = profile;
+            _currentPage = Page.Build;
+            StartBuild();
         }
 
         private void StartBuild()

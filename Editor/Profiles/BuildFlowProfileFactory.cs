@@ -81,14 +81,16 @@ namespace FurkanGok.BuildFlow.Profiles
         public static BuildFlowProfile[] FindAllProfiles()
         {
             var guids = AssetDatabase.FindAssets($"t:{nameof(BuildFlowProfile)}");
-            var profiles = new BuildFlowProfile[guids.Length];
+            var profiles = new System.Collections.Generic.List<BuildFlowProfile>(guids.Length);
             for (var i = 0; i < guids.Length; i++)
             {
                 var path = AssetDatabase.GUIDToAssetPath(guids[i]);
-                profiles[i] = AssetDatabase.LoadAssetAtPath<BuildFlowProfile>(path);
+                var profile = AssetDatabase.LoadAssetAtPath<BuildFlowProfile>(path);
+                if (profile != null)
+                    profiles.Add(profile);
             }
 
-            return profiles;
+            return profiles.ToArray();
         }
 
         public static void EnsureProfilesFolder()

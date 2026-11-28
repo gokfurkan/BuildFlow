@@ -36,9 +36,7 @@ namespace FurkanGok.BuildFlow.Build.Platform
 
             if (!Directory.Exists(locationPathName))
             {
-                result.ErrorSummary = string.IsNullOrEmpty(result.ErrorSummary)
-                    ? $"Expected Xcode project directory was not found at '{locationPathName}'."
-                    : result.ErrorSummary;
+                result.MarkFailed($"Expected Xcode project directory was not found at '{locationPathName}'.");
                 return;
             }
 

@@ -3,27 +3,26 @@
 ## Package
 
 - ID: `com.furkangok.buildflow`
-- Version: `0.1.0`
+- Version: `0.3.0`
 - Unity: `6000.3`
-- Assembly: `FurkanGok.BuildFlow.Editor` (Editor-only)
+- Repository: https://github.com/gokfurkan/BuildFlow
 
 ## Modules
 
 | Folder | Responsibility |
 | --- | --- |
-| `Editor/Profiles` | BuildFlowProfile assets and scene resolution |
-| `Editor/Validation` | Rule-based pre-build validation |
-| `Editor/Build` | Execution engine and platform configurators |
-| `Editor/History` | JSON reports and history index |
-| `Editor/UI` | Build Manager window |
-| `Editor/Packaging` | Artifact packaging extension points |
-| `Editor/Delivery` | Delivery extension points |
-| `Editor/Distribution` | Distribution extension points (Steam roadmap) |
+| `Editor/Profiles` | Profiles + scene resolution |
+| `Editor/Validation` | Pre-build rules |
+| `Editor/Build` | Execution, batch, BuildReport summary |
+| `Editor/History` | JSON history + GitHub Job Summary |
+| `Editor/UI` | Build Manager + custom inspector |
+| `Editor/Packaging` | ZIP + SHA-256 |
+| `Editor/Delivery` | Local / SMTP / S3 / rclone |
+| `Editor/Distribution` | SteamPipe |
+| `Editor/Agents` | Remote Mac agent |
+| `Editor/Cli` | Batchmode entry points |
 
-## History location
+## CI samples
 
-Build reports are written to:
-
-`Library/BuildFlow/History/`
-
-This folder is project-local and outside the UPM package source.
+- `.github/workflows/buildflow-gameci-sample.yml`
+- `.github/workflows/buildflow-ci-sample.yml`

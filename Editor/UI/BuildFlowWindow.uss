@@ -47,6 +47,12 @@
     flex-grow: 1;
 }
 
+.buildflow-progress {
+    margin-top: 8px;
+    margin-bottom: 8px;
+    min-height: 18px;
+}
+
 .buildflow-page-title {
     font-size: 18px;
     -unity-font-style: bold;

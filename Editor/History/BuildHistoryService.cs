@@ -17,6 +17,7 @@ namespace FurkanGok.BuildFlow.History
     public sealed class BuildHistoryService
     {
         private const string IndexFileName = "history_index.json";
+        public const int DefaultRetentionCount = 50;
 
         public string HistoryDirectory => PathUtility.GetHistoryDirectory();
 
@@ -31,6 +32,7 @@ namespace FurkanGok.BuildFlow.History
             if (!index.ReportFiles.Contains(Path.GetFileName(reportPath)))
                 index.ReportFiles.Insert(0, Path.GetFileName(reportPath));
             SaveIndex(index);
+            TrimTo(DefaultRetentionCount);
         }
 
         public IReadOnlyList<BuildFlowBuildResult> LoadHistory()
@@ -60,6 +62,40 @@ namespace FurkanGok.BuildFlow.History
             return results;
         }
 
+        public IReadOnlyList<BuildFlowBuildResult> FilterHistory(
+            string statusFilter = null,
+            string targetFilter = null,
+            string search = null)
+        {
+            IEnumerable<BuildFlowBuildResult> query = LoadHistory();
+
+            if (!string.IsNullOrWhiteSpace(statusFilter) &&
+                !string.Equals(statusFilter, "All", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(r =>
+                    string.Equals(r.Result, statusFilter, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (!string.IsNullOrWhiteSpace(targetFilter) &&
+                !string.Equals(targetFilter, "All", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(r =>
+                    !string.IsNullOrEmpty(r.Target) &&
+                    r.Target.IndexOf(targetFilter, StringComparison.OrdinalIgnoreCase) >= 0);
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                query = query.Where(r =>
+                    (!string.IsNullOrEmpty(r.ProfileName) &&
+                     r.ProfileName.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0) ||
+                    (!string.IsNullOrEmpty(r.BuildId) &&
+                     r.BuildId.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0));
+            }
+
+            return query.ToList();
+        }
+
         public BuildFlowBuildResult GetLatest()
         {
             return LoadHistory().FirstOrDefault();
@@ -68,6 +104,50 @@ namespace FurkanGok.BuildFlow.History
         public int CountByStatus(BuildFlowResultStatus status)
         {
             return LoadHistory().Count(r => r.Status == status);
+        }
+
+        public int ClearAll()
+        {
+            Directory.CreateDirectory(HistoryDirectory);
+            var deleted = 0;
+            foreach (var file in Directory.GetFiles(HistoryDirectory, "build_*.json"))
+            {
+                File.Delete(file);
+                deleted++;
+            }
+
+            SaveIndex(new BuildHistoryIndex());
+            return deleted;
+        }
+
+        public int TrimTo(int maxEntries)
+        {
+            if (maxEntries < 1)
+                maxEntries = DefaultRetentionCount;
+
+            var files = Directory.Exists(HistoryDirectory)
+                ? Directory.GetFiles(HistoryDirectory, "build_*.json")
+                    .OrderByDescending(File.GetLastWriteTimeUtc)
+                    .ToList()
+                : new List<string>();
+
+            var removed = 0;
+            for (var i = maxEntries; i < files.Count; i++)
+            {
+                File.Delete(files[i]);
+                removed++;
+            }
+
+            if (removed > 0)
+            {
+                var index = new BuildHistoryIndex
+                {
+                    ReportFiles = files.Take(maxEntries).Select(Path.GetFileName).ToList()
+                };
+                SaveIndex(index);
+            }
+
+            return removed;
         }
 
         private BuildHistoryIndex LoadIndex()

@@ -19,5 +19,32 @@ namespace FurkanGok.BuildFlow.Packaging
         public bool Succeeded;
         public string Message;
         public string OutputPath;
+        public string ChecksumPath;
+        public string BuildInfoPath;
+
+        public static ArtifactPackagingResult Success(
+            string message,
+            string outputPath,
+            string checksumPath = null,
+            string buildInfoPath = null)
+        {
+            return new ArtifactPackagingResult
+            {
+                Succeeded = true,
+                Message = message,
+                OutputPath = outputPath,
+                ChecksumPath = checksumPath,
+                BuildInfoPath = buildInfoPath
+            };
+        }
+
+        public static ArtifactPackagingResult Failure(string message)
+        {
+            return new ArtifactPackagingResult
+            {
+                Succeeded = false,
+                Message = message
+            };
+        }
     }
 }

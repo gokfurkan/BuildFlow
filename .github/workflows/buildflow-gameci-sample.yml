@@ -1,0 +1,91 @@
+# Sample: GameCI Unity Builder + BuildFlow CLI in a host Unity game project.
+# Copy/adapt into your game repo (this package repo itself does not need Unity license secrets).
+name: BuildFlow + GameCI Sample
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile_name:
+        description: BuildFlow profile name for single build
+        required: true
+        default: Windows Release
+      target_platform:
+        description: GameCI targetPlatform
+        required: true
+        default: StandaloneWindows64
+      unity_version:
+        description: Unity version for GameCI
+        required: true
+        default: 6000.3.0f1
+      use_batch:
+        description: "true to call BuildBatch instead of Build"
+        required: false
+        default: "false"
+      batch_profiles:
+        description: Comma-separated names when use_batch=true (empty = all profiles)
+        required: false
+        default: ""
+
+jobs:
+  buildflow:
+    name: BuildFlow via GameCI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache Library
+        uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-${{ inputs.target_platform }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: |
+            Library-${{ inputs.target_platform }}-
+
+      - name: Resolve BuildFlow method
+        id: buildflow
+        shell: bash
+        run: |
+          if [ "${{ inputs.use_batch }}" = "true" ]; then
+            echo "method=FurkanGok.BuildFlow.Cli.BuildFlowCli.BuildBatch" >> "$GITHUB_OUTPUT"
+            if [ -n "${{ inputs.batch_profiles }}" ]; then
+              echo "params=-buildFlowProfiles \"${{ inputs.batch_profiles }}\" -buildFlowStopOnFailure" >> "$GITHUB_OUTPUT"
+            else
+              echo "params=-buildFlowStopOnFailure" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "method=FurkanGok.BuildFlow.Cli.BuildFlowCli.Build" >> "$GITHUB_OUTPUT"
+            echo "params=-buildFlowProfile \"${{ inputs.profile_name }}\"" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build with GameCI + BuildFlow
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          BUILDFLOW_SMTP_PASSWORD: ${{ secrets.BUILDFLOW_SMTP_PASSWORD }}
+          BUILDFLOW_S3_SECRET_ACCESS_KEY: ${{ secrets.BUILDFLOW_S3_SECRET_ACCESS_KEY }}
+          BUILDFLOW_STEAM_WEB_API_KEY: ${{ secrets.BUILDFLOW_STEAM_WEB_API_KEY }}
+        with:
+          targetPlatform: ${{ inputs.target_platform }}
+          unityVersion: ${{ inputs.unity_version }}
+          # BuildFlow owns the player build; GameCI provides the licensed Unity environment.
+          buildMethod: ${{ steps.buildflow.outputs.method }}
+          customParameters: ${{ steps.buildflow.outputs.params }}
+
+      - name: Upload BuildFlow history
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: buildflow-history
+          path: Library/BuildFlow/History
+          if-no-files-found: warn
+
+      - name: Upload build outputs
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-output
+          path: Builds
+          if-no-files-found: warn

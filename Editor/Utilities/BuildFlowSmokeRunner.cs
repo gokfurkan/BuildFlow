@@ -44,15 +44,20 @@ namespace FurkanGok.BuildFlow.Utilities
             var validation = service.Validate(profile);
             if (validation.HasBlockingErrors)
             {
-                EditorUtility.DisplayDialog(
-                    "BuildFlow Smoke Build",
-                    $"Validation blocked the smoke build ({validation.ErrorCount} error(s)). Check the Console.",
-                    "OK");
                 foreach (var item in validation.Results)
                 {
                     if (item.IsBlocking)
                         Debug.LogError($"[BuildFlow] {item.RuleName}: {item.DetailedMessage}");
                 }
+
+                if (!Application.isBatchMode)
+                {
+                    EditorUtility.DisplayDialog(
+                        "BuildFlow Smoke Build",
+                        $"Validation blocked the smoke build ({validation.ErrorCount} error(s)). Check the Console.",
+                        "OK");
+                }
+
                 return;
             }
 
@@ -63,10 +68,13 @@ namespace FurkanGok.BuildFlow.Utilities
                 Debug.Log(
                     $"[BuildFlow] Smoke build finished. Result={result.Result}, Output={result.OutputPath}, " +
                     $"Report={result.ReportPath}, Duration={result.DurationSeconds:0.##}s");
-                EditorUtility.DisplayDialog(
-                    "BuildFlow Smoke Build",
-                    $"Result: {result.Result}\nOutput: {result.OutputPath}\nReport: {result.ReportPath}",
-                    "OK");
+                if (!Application.isBatchMode)
+                {
+                    EditorUtility.DisplayDialog(
+                        "BuildFlow Smoke Build",
+                        $"Result: {result.Result}\nOutput: {result.OutputPath}\nReport: {result.ReportPath}",
+                        "OK");
+                }
             }
             finally
             {

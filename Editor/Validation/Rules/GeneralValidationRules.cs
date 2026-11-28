@@ -287,7 +287,7 @@ namespace FurkanGok.BuildFlow.Validation.Rules
             return new ValidationResult(
                 RuleId, RuleName, Severity, Description,
                 $"Output already exists at '{candidate}'. BuildFlow will use a unique path unless overwrite is enabled.",
-                true);
+                false);
         }
     }
 
@@ -316,7 +316,7 @@ namespace FurkanGok.BuildFlow.Validation.Rules
                 return new ValidationResult(
                     RuleId, RuleName, ValidationSeverity.Warning, Description,
                     "Could not read platform from the referenced Unity Build Profile.",
-                    true);
+                    false);
             }
 
             var expected = PlatformSupportUtility.ToUnityBuildTarget(profile.TargetPlatform);
@@ -324,7 +324,7 @@ namespace FurkanGok.BuildFlow.Validation.Rules
             return new ValidationResult(
                 RuleId, RuleName, Severity, Description,
                 passed
-                    ? $"Native Build Profile target ({nativeTarget}) matches BuildFlow platform."
+                    ? $"Native Build Profile target ({nativeTarget}) matches BuildFlow platform. BuildFlow scene list and some overrides may be ignored."
                     : $"Native Build Profile targets {nativeTarget}, but BuildFlow profile targets {expected}.",
                 passed);
         }

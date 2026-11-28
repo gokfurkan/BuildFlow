@@ -1,11 +1,12 @@
 # BuildFlow
 
-A professional Unity Editor toolkit for build automation and release management across **Android**, **iOS**, and **Windows**, with a planned **Steam** distribution workflow.
+A professional Unity Editor toolkit for build automation and release management across **Android**, **iOS**, and **Windows**, with **SteamPipe** staging, cloud delivery, batch builds, and CI-friendly reporting.
 
 Package ID: `com.furkangok.buildflow`  
-Version: `0.1.0`  
+Version: `0.3.0`  
 Unity: `6000.3`  
-Type: **Editor-only** (no runtime assembly, no game build dependencies)
+Type: **Editor-only**  
+Repository: https://github.com/gokfurkan/BuildFlow
 
 ---
 
@@ -18,158 +19,129 @@ Type: **Editor-only** (no runtime assembly, no game build dependencies)
 | Android AAB | `.aab` |
 | iOS | Xcode project export |
 
-**Steam** is not a Unity BuildTarget. It is planned as a distribution destination that consumes a successful Windows Standalone build.
+**Steam** is a distribution destination for successful Windows builds, not a Unity BuildTarget.
 
 ---
 
-## Main features (v0.1.0)
+## Main features (v0.3.0)
 
-- BuildFlow profiles (`ScriptableObject`) stored in your project
-- Scene selection (custom list or Editor Build Settings)
-- Optional Unity 6 native Build Profile reference
-- Structured validation (errors, warnings, information)
-- Real builds via `BuildPipeline.BuildPlayer` + `BuildReport`
-- JSON build reports and persistent history under `Library/BuildFlow/History/`
-- Build Manager window: Dashboard, Profiles, Build, History
-- Extension points for packaging, delivery, and distribution
+- Profiles + platform-aware custom inspector
+- Structured validation
+- Single and **batch** multi-profile builds
+- Cancelable progress between stages
+- ZIP + SHA-256 packaging
+- Delivery: local folder, SMTP, S3, rclone
+- SteamPipe multi-depot staging / optional SteamCMD / Web API poll
+- Remote Mac agent hook for iOS
+- History with filters, retention, rebuild
+- Unity BuildReport step/size summary in history
+- GitHub Job Summary + GameCI sample workflow
+- Batchmode CLI
 
 ---
 
 ## Installation
 
-### Local / development
+```json
+"com.furkangok.buildflow": "https://github.com/gokfurkan/BuildFlow.git"
+```
 
-Add a local package reference to your Unity project `Packages/manifest.json`:
+Local development:
 
 ```json
 "com.furkangok.buildflow": "file:../../BuildFlow"
-```
-
-Adjust the relative path for your folder layout.
-
-### Git URL (when published)
-
-```json
-"com.furkangok.buildflow": "https://github.com/<org>/BuildFlow.git"
 ```
 
 ---
 
 ## Quick start
 
-1. Open Unity `6000.3` or newer compatible with this package.
-2. Install BuildFlow through UPM.
-3. Open **Tools > BuildFlow > Build Manager**.
-4. Create a profile from the Profiles page (or **Assets > Create > BuildFlow > Build Profile**).
-5. Configure target, version, build number, scenes, and output directory.
-6. Open the **Build** page → **Validate**.
-7. Fix blocking errors, then **Start Build**.
-8. Inspect the result, JSON report, and **History** page.
-
-Profiles are saved under:
-
-`Assets/BuildFlow/Profiles/`
+1. Unity `6000.3+`
+2. Install via UPM
+3. **Tools > BuildFlow > Build Manager**
+4. Create a profile → Validate → Start Build
+5. Use **Batch** to run multiple profiles sequentially
+6. Inspect **History** (filters / rebuild / BuildReport steps)
 
 ---
 
-## Creating a build profile
+## CI / batchmode
 
-1. **Assets > Create > BuildFlow > Build Profile**, or use **Create Profile** in Build Manager.
-2. Set:
-   - Target platform
-   - Development / Release configuration
-   - Application version and build number
-   - Output directory and artifact naming format
-   - Scenes (or use Editor Build Settings)
-   - Optional native Unity Build Profile asset
-3. Save the asset in your project (not inside the package).
+Single profile:
 
----
+```text
+Unity -batchmode -quit -projectPath <path> ^
+  -executeMethod FurkanGok.BuildFlow.Cli.BuildFlowCli.Build ^
+  -buildFlowProfile "Windows Release"
+```
 
-## Running a build
+Batch:
 
-BuildFlow will:
+```text
+Unity -batchmode -quit -projectPath <path> ^
+  -executeMethod FurkanGok.BuildFlow.Cli.BuildFlowCli.BuildBatch ^
+  -buildFlowProfiles "Windows Release,Android APK" ^
+  -buildFlowStopOnFailure
+```
 
-1. Validate the selected profile
-2. Block execution when validation errors exist
-3. Prepare a safe output folder (unique path, clean, or confirmed overwrite)
-4. Execute Unity’s build pipeline
-5. Record success/failure from `BuildReport.summary.result`
-6. Write a JSON report to `Library/BuildFlow/History/`
+GameCI sample: `.github/workflows/buildflow-gameci-sample.yml`  
+When `GITHUB_STEP_SUMMARY` is set, BuildFlow appends a Markdown job summary automatically.
 
----
+| Argument | Purpose |
+| --- | --- |
+| `-buildFlowProfile` | Single profile name |
+| `-buildFlowProfilePath` | Single profile asset path |
+| `-buildFlowProfiles` | Comma-separated batch names (omit = all) |
+| `-buildFlowStopOnFailure` | Stop batch early |
+| `-buildFlowSteamUpload` | Allow SteamCMD upload without dialog |
 
-## iOS limitations
-
-- A successful iOS run exports an **Xcode project**.
-- It is **not** an IPA.
-- Compiling, signing, and exporting an IPA require **macOS** and **Xcode**.
-- BuildFlow states this clearly in validation and build notes.
+Exit codes: `0` success, `1` failure, `2` usage error.
 
 ---
 
-## Steam roadmap
+## Secrets
 
-Planned for a later release:
+Prefer environment variables over profile assets:
 
-- Steam AppID
-- Depot IDs
-- Content staging from Windows builds
-- VDF configuration
-- SteamCMD upload
-- Beta branches
-- Explicit release confirmation
+- `BUILDFLOW_SMTP_PASSWORD`
+- `BUILDFLOW_S3_SECRET_ACCESS_KEY`
+- `BUILDFLOW_STEAM_WEB_API_KEY`
 
-No Steam upload controls are shown in v0.1.0.
+See [SECURITY.md](SECURITY.md).
 
 ---
 
 ## Architecture
 
 ```text
-BuildFlowProfile
+BuildFlowProfile(s)
         │
         ▼
- BuildValidator ──► ValidationReport
+ BuildValidator
         │
         ▼
-BuildExecutionService
-   ├─ Windows / Android / iOS configurators
-   ├─ BuildPipeline.BuildPlayer / BuildPlayerWithProfileOptions
-   └─ BuildReport → BuildFlowBuildResult
-        │
-        ├─ BuildReportGenerator (JSON)
-        └─ BuildHistoryService (Library/BuildFlow/History)
-
-Post-build extension points (interfaces only in v0.1.0):
-  IArtifactPackager | IDeliveryProvider | IDistributionProvider
+BuildExecutionService / BatchBuildService
+   ├─ Platform configurators
+   ├─ BuildPipeline + BuildReport summary
+   ├─ Packaging / Delivery / Steam / Remote Mac
+   └─ History + GitHub Job Summary
 ```
 
 ---
 
-## Screenshots
+## Contributing
 
-Screenshots will be added after the first public UI pass is captured from the Unity Editor.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+Screenshots: add captures under `Documentation~/Screenshots/` when available.
 
 ---
 
 ## Known limitations
 
-- No Steam upload yet
-- No ZIP / SHA-256 / cloud delivery implementations yet
-- No build cancellation API exposed in the UI
-- iOS IPA compilation is out of scope for this package version
-- Native Unity Build Profile platform is read via serialized fields where public API is unavailable
-
----
-
-## Roadmap
-
-- SteamPipe distribution provider
-- Artifact packaging (ZIP, SHA-256, BuildInfo.json)
-- Delivery providers (SMTP, Drive, S3)
-- Remote Mac build agent integration
-- Additional validation rules and CI-friendly CLI entry points
+- Unity `BuildPlayer` cannot be cancelled mid-compile
+- iOS IPA requires macOS/Xcode or a remote Mac agent
+- Per-depot unique content roots not mapped in UI yet
 
 ---
 
