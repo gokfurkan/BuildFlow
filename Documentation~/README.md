@@ -19,7 +19,7 @@
 | `Editor/Packaging` | ZIP + SHA-256 |
 | `Editor/Delivery` | Local / SMTP / S3 / rclone |
 | `Editor/Distribution` | SteamPipe |
-| `Editor/Agents` | Remote Mac agent |
+| `Editor/Build` | Execution, batch, BuildReport summary, remote Mac agent |
 | `Editor/Cli` | Batchmode entry points |
 
 ## CI samples
