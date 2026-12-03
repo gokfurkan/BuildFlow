@@ -5,7 +5,7 @@
 - ID: `com.furkangok.buildflow`
 - Version: `0.3.0`
 - Unity: `6000.3`
-- Repository: https://github.com/gokfurkan/BuildFlow
+- Repository: https://github.com/furkangokdev/BuildFlow
 
 ## Modules
 

@@ -6,7 +6,7 @@ Package ID: `com.furkangok.buildflow`
 Version: `0.3.0`  
 Unity: `6000.3`  
 Type: **Editor-only**  
-Repository: https://github.com/gokfurkan/BuildFlow
+Repository: https://github.com/furkangokdev/BuildFlow
 
 ---
 
@@ -43,7 +43,7 @@ Repository: https://github.com/gokfurkan/BuildFlow
 ## Installation
 
 ```json
-"com.furkangok.buildflow": "https://github.com/gokfurkan/BuildFlow.git"
+"com.furkangok.buildflow": "https://github.com/furkangokdev/BuildFlow.git"
 ```
 
 Local development:

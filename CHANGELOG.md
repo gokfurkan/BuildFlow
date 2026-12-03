@@ -17,7 +17,7 @@ All notable changes to BuildFlow are documented in this file.
 ### Changed
 
 - Package version `0.3.0`
-- Repository URLs point to `https://github.com/gokfurkan/BuildFlow`
+- Repository URLs point to `https://github.com/furkangokdev/BuildFlow`
 - `.idea/` ignored for public-ready repo hygiene
 
 ## [0.2.0] - 2026-11-28

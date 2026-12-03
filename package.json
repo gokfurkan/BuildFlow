@@ -6,7 +6,7 @@
   "unity": "6000.3",
   "author": {
     "name": "Furkan Gök",
-    "url": "https://github.com/gokfurkan"
+    "url": "https://github.com/furkangokdev"
   },
   "keywords": [
     "build",
@@ -24,10 +24,10 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/gokfurkan/BuildFlow.git"
+    "url": "https://github.com/furkangokdev/BuildFlow.git"
   },
-  "changelogUrl": "https://github.com/gokfurkan/BuildFlow/blob/main/CHANGELOG.md",
-  "documentationUrl": "https://github.com/gokfurkan/BuildFlow/blob/main/README.md",
+  "changelogUrl": "https://github.com/furkangokdev/BuildFlow/blob/main/CHANGELOG.md",
+  "documentationUrl": "https://github.com/furkangokdev/BuildFlow/blob/main/README.md",
   "samples": [
     {
       "displayName": "Remote Mac Agent Protocol",
